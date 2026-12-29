@@ -1,8 +1,9 @@
 """Regression tests for the standalone Russian text check."""
+import struct
 import unittest
 
-from check_repeats import fingerprint, normalize
-from gender import LETTERS, suspect
+from check_repeats import fingerprint, normalize, pages
+from gender import LETTERS, suspect, suspect_thought
 
 ENCODE = {char: code for code, char in LETTERS.items()}
 ENCODE.update({" ": 32, "\n": 10})
@@ -13,6 +14,35 @@ def page(text):
 
 
 class GenderTests(unittest.TestCase):
+    def test_thoughts(self):
+        for label, bad, good in [
+            ("MSG_MOVIE03_MIND_Book", "Я понял", "Я поняла"),
+            ("SYSTEM_GET_ITEM_START01", "Я получил", "Я получила"),
+            ("BED_TIME_SUN", "Я очень\nустал", "Я очень устала"),
+            ("PARAM_UP1", "Я не смог", "Я не смогла"),
+        ]:
+            with self.subTest(label=label):
+                self.assertTrue(suspect_thought(normalize(page(bad)), label, 0xFFFF))
+                self.assertFalse(suspect_thought(normalize(page(good)), label, 0xFFFF))
+                self.assertFalse(suspect_thought(normalize(page(bad)), label, 1))
+                self.assertFalse(suspect_thought(normalize(page(bad)), "NPC_CHAT", 0xFFFF))
+
+    def test_page_context(self):
+        # One anonymous thought followed by a named speaker using the same words.
+        text = page("Я устал")
+        data = bytearray(48)
+        data[8:12] = b"1GSM"
+        struct.pack_into(">I", data, 24, 2)
+        for i, speaker in enumerate((0xFFFF, 7)):
+            offset = len(data) - 32
+            struct.pack_into(">II", data, 32 + 8*i, 0, offset)
+            data.extend(struct.pack(">24sHHII", b"BED_TIME_SUN", 1, speaker, offset + 36, len(text)))
+            data.extend(text)
+        rows = list(pages(bytes(data), context=True))
+        self.assertEqual(list(pages(bytes(data))), [(0, 1, text), (1, 1, text)])
+        self.assertEqual([suspect_thought(normalize(w), label, speaker)
+                          for _, _, w, label, speaker, _ in rows], [True, False])
+
     def test_address(self):
         for text in ("Джокер! Ты готов?", "Понял, Джокер?", "Ты\nзаключённый"):
             with self.subTest(text=text):

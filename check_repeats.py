@@ -1,10 +1,10 @@
-"""Проверка старых реплик по всем страницам русификатора без вывода текста."""
+"""Проверка подозрительных страниц по всем страницам русификатора без вывода текста."""
 import hashlib
 import struct
 from pathlib import Path
 
 from femc import Cpk
-from gender import suspect
+from gender import suspect, suspect_thought
 
 
 def normalize(data):
@@ -33,7 +33,7 @@ def fingerprint(data):
     return hashlib.sha256(normalize(data)).hexdigest()
 
 
-def pages(data):
+def pages(data, *, context=False):
     start = data.find(b"1GSM") - 8
     if start < 0:
         return
@@ -47,8 +47,12 @@ def pages(data):
             ptr = block + 28 + kind * 4
             offsets = list(struct.unpack_from(f">{n+1}I", data, ptr))
             offsets[-1] += offsets[0]
+            if context:
+                label = data[block:block + 24].split(b"\0", 1)[0].decode("ascii", "replace")
+                speaker = None if kind else struct.unpack_from(">H", data, block + 26)[0]
             for j in range(n):
-                yield i, j + 1, data[base + offsets[j]:base + offsets[j + 1]]
+                row = (i, j + 1, data[base + offsets[j]:base + offsets[j + 1]])
+                yield (*row, label, speaker, kind) if context else row
 
 
 def check(path):
@@ -61,13 +65,13 @@ def check(path):
     for key in archive.files:
         if key.startswith("EN/") and key.endswith((".BF", ".BMD")):
             data = archive.extract(key)
-            base = data.find(b"1GSM") + 24
-            for i, j, page in pages(data):
+            for i, j, page, label, speaker, kind in pages(data, context=True):
                 total += 1
                 tokens = normalize(page)
-                choice = struct.unpack_from(">I", data, base + i * 8)[0] == 1
-                if hashlib.sha256(tokens).hexdigest() in old or suspect(tokens, choice):
+                if (hashlib.sha256(tokens).hexdigest() in old
+                        or suspect(tokens, kind == 1)
+                        or suspect_thought(tokens, label, speaker)):
                     failures.append((key, i, j))
     if not total or failures:
-        raise ValueError(f"Проверено страниц {total}, старых реплик {len(failures)}. {failures[:5]}")
-    print(f"Проверено страниц {total}. Старых вариантов реплик не найдено.")
+        raise ValueError(f"Проверено страниц {total}, подозрительных страниц {len(failures)}. {failures[:5]}")
+    print(f"Проверено страниц {total}. Повторов и ошибок по правилам рода не найдено.")

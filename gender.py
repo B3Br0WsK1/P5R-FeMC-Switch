@@ -32,3 +32,27 @@ def decode(tokens):
 def suspect(tokens, choice):
     text = decode(tokens)
     return bool(DIRECT.search(text) or (choice and ANSWER.search(text)))
+
+# Только блоки мыслей и уведомлений. У реплик без имени бывают и другие авторы.
+THOUGHT = re.compile(
+    r"^(?:SYS_BOOKEND|SYSTEM_GET_|PARAM_UP|MSG_NOT_SELECT_PARA|MSG_MOVIE\d+_MIND|"
+    r"MSG_SPOT_|MSG_ERROR_SPOT_|MSG_READ_BOOK_|MSG_DVD_|MSG_GAME_ALL_CLEAR|"
+    r"MSG_JIGOKU_GAME_RESULT|MSG_GAMBLE_TUTORIAL|MSG_RUMOR_STUDY|MSG_EATPARAMLOCK|"
+    r"MSG_BUY_SET|MSG_SHOP_(?:AMAZONES|YAMINET)|MSG_INTERIOR_START|MSG_GOTO_OUT_NG|"
+    r"BED_(?:TIME|CHECK|SLEEP|MES|B_DAY)|EX_FREEZER_|DELI_BOX_|(?:TABLE|FLOOR|SHELF)_CLEAN_)",
+    re.I,
+)
+FIRST_PERSON = re.compile(
+    r"\bя (?:(?:бы|не|уже|ещё|очень|слишком|просто|вдруг|внезапно|лучше|многое|"
+    r"тут|здесь|действительно|раньше|только|сегодня|изрядно|как-то) ){0,3}"
+    r"(?:мог|смог|должен|готов|сам|уверен|рад|устал|был|сделал|купил|взял|забыл|"
+    r"проч[её]л|прочитал|читал|закончил|прош[её]л|получил|наш[её]л|стал|помогал|"
+    r"научился|насладился|понял|узнал|увидел|услышал|слышал|решил|съел|поел|"
+    r"почувствовал|выбрал|отправил|проголодался|заш[её]л|справился|наткнулся)\b"
+)
+
+
+def suspect_thought(tokens, label, speaker):
+    if speaker != 0xFFFF or not THOUGHT.match(label):
+        return False
+    return bool(FIRST_PERSON.search(decode(tokens)))
