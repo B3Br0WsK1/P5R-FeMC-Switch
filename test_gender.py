@@ -19,6 +19,9 @@ class GenderTests(unittest.TestCase):
             ("MSG_MOVIE03_MIND_Book", "Я понял", "Я поняла"),
             ("SYSTEM_GET_ITEM_START01", "Я получил", "Я получила"),
             ("BED_TIME_SUN", "Я очень\nустал", "Я очень устала"),
+            ("MND_ThisDVD_END", "Я уже смотрел", "Я уже смотрела"),
+            ("MND_ThisDVD_END", "Уже смотрел", "Уже смотрела"),
+            ("SYSTEM_GET_ITEM_START01", "Получил", "Получила"),
             ("PARAM_UP1", "Я не смог", "Я не смогла"),
         ]:
             with self.subTest(label=label):
@@ -26,6 +29,24 @@ class GenderTests(unittest.TestCase):
                 self.assertFalse(suspect_thought(normalize(page(good)), label, 0xFFFF))
                 self.assertFalse(suspect_thought(normalize(page(bad)), label, 1))
                 self.assertFalse(suspect_thought(normalize(page(bad)), "NPC_CHAT", 0xFFFF))
+
+    def test_dvd_speaker_zero(self):
+        old = normalize(page("Я уже смотрел этот фильм"))
+        self.assertTrue(suspect_thought(old, "MND_ThisDVD_END", 0))
+        self.assertFalse(suspect_thought(old, "MND_ThisDVD_START", 0))
+        self.assertFalse(suspect_thought(old, "MND_ThisDVD_END", 1))
+        self.assertFalse(suspect_thought(normalize(page("Я уже смотрела")), "MND_ThisDVD_END", 0))
+
+    def test_implicit_subject(self):
+        dots = b"\x83\xc4" * 3
+        prefix = bytes.fromhex("f205fffff141f445040110280101") + dots
+        for space in ("", " ", "\n"):
+            tokens = normalize(prefix + page(space + "Получил в парке"))
+            self.assertTrue(suspect_thought(tokens, "MND_Set_Interior01", 0xFFFF))
+            self.assertFalse(suspect_thought(tokens, "MND_Set_Interior01", 3))
+            self.assertFalse(suspect_thought(tokens, "NPC_CHAT", 0xFFFF))
+        for text in ("Он получил", "Получила", "Я получила", "Подарок получил он"):
+            self.assertFalse(suspect_thought(normalize(page(text)), "MND_Set_Interior20", 0xFFFF))
 
     def test_page_context(self):
         # One anonymous thought followed by a named speaker using the same words.
