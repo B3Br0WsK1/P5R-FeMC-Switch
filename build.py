@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 from femc import Sources
+from check_repeats import check as check_repeats
 
 
 def find_folder(root, marker):
@@ -76,6 +77,7 @@ def main():
         target = output / cpk
         target.parent.mkdir(parents=True, exist_ok=True)
         apply_patch(Path(__file__).with_name("patch.xz"), sources, target)
+        check_repeats(target)
         for name in files:
             if name.endswith(".ips"):
                 archive.extract(name, output)
